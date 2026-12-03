@@ -35,6 +35,18 @@ const DEFAULT_CATEGORY_IMAGE = CATEGORY_IMAGES.parenting;
 const stripHtml = (html: string): string =>
   html.replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 
+// Meta tag content must sit on one line; stored descriptions often contain
+// newlines that break the attribute.
+const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+// Uploaded files live behind a 302 redirect to the media host. Several social
+// crawlers (WhatsApp especially) will not follow that hop for og:image and then
+// show no thumbnail, so point at the final public URL directly.
+const publicImageUrl = (url: string): string => {
+  const match = /^https:\/\/base44\.app\/api\/apps\/[^/]+\/files\/mp\/public\/([^/]+)\/(.+)$/.exec(url);
+  return match ? `https://media.base44.com/images/public/${match[1]}/${match[2]}` : url;
+};
+
 export default async function (req: Request): Promise<Response> {
   try {
     const base44 = createClientFromRequest(req);
@@ -52,8 +64,8 @@ export default async function (req: Request): Promise<Response> {
         return new Response('Podcast not found', { status: 404 });
       }
       const pTitle = escapeHtml(podcast.title || 'RaisingIndia Podcast');
-      const pDesc = escapeHtml((podcast.description || 'Listen to the RaisingIndia podcast').slice(0, 300));
-      const pImage = escapeHtml(podcast.cover_image || DEFAULT_CATEGORY_IMAGE);
+      const pDesc = escapeHtml(oneLine(podcast.description || 'Listen to the RaisingIndia podcast').slice(0, 300));
+      const pImage = escapeHtml(publicImageUrl(podcast.cover_image || DEFAULT_CATEGORY_IMAGE));
       const pUrl = `${SITE_ORIGIN}/PodcastEpisode?id=${encodeURIComponent(podcast.id)}`;
       const pShareUrl = `${SITE_ORIGIN}/functions/renderSharePage?podcast_id=${encodeURIComponent(podcast.id)}`;
 
@@ -73,7 +85,9 @@ export default async function (req: Request): Promise<Response> {
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="${pTitle}">
   <meta name="twitter:description" content="${pDesc}">
-  <meta http-equiv="refresh" content="0;url=${pUrl}">
+  <meta property="og:site_name" content="RaisingIndia">
+  <meta property="og:image:secure_url" content="${pImage}">
+  <script>location.replace(${JSON.stringify(pUrl)});</script>
 </head>
 <body>
   <noscript>
@@ -101,10 +115,10 @@ export default async function (req: Request): Promise<Response> {
 
     const title = escapeHtml(article.title || 'RaisingIndia');
     const description = escapeHtml(
-      (article.summary || stripHtml(article.content || '')).slice(0, 300)
+      oneLine(article.summary || stripHtml(article.content || '')).slice(0, 300)
     );
     const image = escapeHtml(
-      article.cover_image || CATEGORY_IMAGES[article.category] || DEFAULT_CATEGORY_IMAGE
+      publicImageUrl(article.cover_image || CATEGORY_IMAGES[article.category] || DEFAULT_CATEGORY_IMAGE)
     );
     const articleUrl = `${SITE_ORIGIN}/article/${encodeURIComponent(slug)}`;
     const shareUrl = `${SITE_ORIGIN}/functions/renderSharePage?slug=${encodeURIComponent(slug)}`;
@@ -126,7 +140,9 @@ export default async function (req: Request): Promise<Response> {
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="${title}">
   <meta name="twitter:description" content="${description}">
-  <meta http-equiv="refresh" content="0;url=${articleUrl}">
+  <meta property="og:site_name" content="RaisingIndia">
+  <meta property="og:image:secure_url" content="${image}">
+  <script>location.replace(${JSON.stringify(articleUrl)});</script>
 </head>
 <body>
   <noscript>
